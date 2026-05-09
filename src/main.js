@@ -9,7 +9,9 @@ function initParticles() {
 
   const ctx = canvas.getContext('2d');
   let particles = [];
-  let animationId;
+  let animationId = null;
+  let isHeroVisible = true;
+  let isTabVisible = true;
 
   function resize() {
     canvas.width = window.innerWidth;
@@ -61,6 +63,19 @@ function initParticles() {
     particles.push(p);
   }
 
+  function startLoop() {
+    if (animationId === null && isHeroVisible && isTabVisible) {
+      animationId = requestAnimationFrame(animate);
+    }
+  }
+
+  function stopLoop() {
+    if (animationId !== null) {
+      cancelAnimationFrame(animationId);
+      animationId = null;
+    }
+  }
+
   function animate() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     particles.forEach(p => {
@@ -70,7 +85,33 @@ function initParticles() {
     animationId = requestAnimationFrame(animate);
   }
 
-  animate();
+  // Pause when hero section is off-screen
+  const heroSection = document.getElementById('hero');
+  if (heroSection) {
+    const heroObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        isHeroVisible = entry.isIntersecting;
+        if (isHeroVisible) {
+          startLoop();
+        } else {
+          stopLoop();
+        }
+      });
+    }, { threshold: 0 });
+    heroObserver.observe(heroSection);
+  }
+
+  // Pause when tab is hidden
+  document.addEventListener('visibilitychange', () => {
+    isTabVisible = !document.hidden;
+    if (isTabVisible) {
+      startLoop();
+    } else {
+      stopLoop();
+    }
+  });
+
+  startLoop();
 }
 
 // ==========================================
@@ -79,13 +120,21 @@ function initParticles() {
 function initScrollAnimations() {
   const elements = document.querySelectorAll('.animate-on-scroll');
 
+  // Assign stable stagger delays based on sibling position within parent
+  elements.forEach(el => {
+    const parent = el.parentElement;
+    const siblings = Array.from(parent.querySelectorAll(':scope > .animate-on-scroll'));
+    const stableIndex = siblings.indexOf(el);
+    el.setAttribute('data-delay', String(stableIndex * 100));
+  });
+
   const observer = new IntersectionObserver((entries) => {
-    entries.forEach((entry, index) => {
+    entries.forEach((entry) => {
       if (entry.isIntersecting) {
-        // Stagger the animation slightly for elements in the same section
+        const delay = parseInt(entry.target.getAttribute('data-delay') || '0', 10);
         setTimeout(() => {
           entry.target.classList.add('visible');
-        }, index * 100);
+        }, delay);
         observer.unobserve(entry.target);
       }
     });
@@ -106,7 +155,10 @@ function initSmoothScroll() {
   links.forEach(link => {
     link.addEventListener('click', (e) => {
       const href = link.getAttribute('href');
-      if (href === '#') return;
+      if (href === '#') {
+        e.preventDefault();
+        return;
+      }
 
       e.preventDefault();
       const target = document.querySelector(href);
@@ -242,21 +294,29 @@ function formatNumber(num) {
 function initParallax() {
   const heroElements = document.querySelectorAll('.floating-element');
   const heroContent = document.querySelector('.hero-content');
+  let ticking = false;
 
   window.addEventListener('scroll', () => {
-    const scrollY = window.scrollY;
-    const heroHeight = window.innerHeight;
+    if (!ticking) {
+      requestAnimationFrame(() => {
+        const scrollY = window.scrollY;
+        const heroHeight = window.innerHeight;
 
-    if (scrollY > heroHeight) return; // Only apply in hero section
+        if (scrollY <= heroHeight) {
+          heroElements.forEach((el, index) => {
+            const speed = 0.3 + (index * 0.1);
+            el.style.transform = `translateY(${scrollY * speed}px)`;
+          });
 
-    heroElements.forEach((el, index) => {
-      const speed = 0.3 + (index * 0.1);
-      el.style.transform = `translateY(${scrollY * speed}px)`;
-    });
+          if (heroContent) {
+            heroContent.style.transform = `translateY(${scrollY * 0.2}px)`;
+            heroContent.style.opacity = 1 - (scrollY / heroHeight);
+          }
+        }
 
-    if (heroContent) {
-      heroContent.style.transform = `translateY(${scrollY * 0.2}px)`;
-      heroContent.style.opacity = 1 - (scrollY / heroHeight);
+        ticking = false;
+      });
+      ticking = true;
     }
   });
 }
